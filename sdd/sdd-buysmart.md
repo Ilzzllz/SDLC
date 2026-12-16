@@ -2,11 +2,11 @@
 
 ## Для корпоративного веб-приложения «BuySmart» (Система закупок и контроля бюджета отделов)
 
-**Версия:** 1.1  
+**Версия:** 1.2  
 **Статус:** Согласовано  
 **Автор:** Странчевская Е. И. (студентка гр. 450504)  
 **Организация:** БГУИР, Факультет компьютерных систем и сетей, Кафедра ЭВМ  
-**Дата изменения:** 30.11.2026  
+**Дата изменения:** 14.12.2026  
 
 ---
 
@@ -17,17 +17,12 @@
 * [2. Обзор архитектурного дизайна](#2-обзор-архитектурного-дизайна)
 * [3. Системные требования и ранжирование приоритетов](#3-системные-требования-и-ранжирование-приоритетов)
 * [4. Проектные архитектурные представления (Design Views)](#4-проектные-архитектурные-представления-design-views)
-  * [4.1 Контекстное и контейнерное представление (C4)](#41-контекстное-и-контейнерное-представление-c4)
-  * [4.2 Логическое представление: Модульная слоистая архитектура](#42-логическое-представление-модульная-слоистая-архитектура)
-  * [4.3 Информационное представление: Реляционная схема базы данных (ERD)](#43-информационное-представление-реляционная-схема-базы-данных-erd)
-  * [4.4 Представление взаимодействия: Транзакционный контроль бюджета](#44-представление-взаимодействия-транзакционный-контроль-бюджета)
-  * [4.5 Алгоритмическое представление: Математическая модель контроля бюджетных лимитов](#45-алгоритмическое-представление-математическая-модель-контроля-бюджетных-лимитов)
-  * [4.6 Физическое представление и архитектура развёртывания (Docker Compose)](#46-физическое-представление-и-архитектура-развёртывания-docker-compose)
-  * [4.7 Динамические поведенческие модели UML 2.5 (Dynamic Behavior Models)](#47-динамические-поведенческие-модели-uml-25-dynamic-behavior-models)
-    * [4.7.1 Модель вариантов использования (Use Case Model)](#471-модель-вариантов-использования-use-case-model)
-    * [4.7.2 Диаграмма активности процесса подачи и согласования заявки (Activity Diagram)](#472-диаграмма-активности-процесса-подачи-и-согласования-заявки-activity-diagram)
-    * [4.7.3 Диаграмма состояний заявки на закупку (State Machine Diagram)](#473-диаграмма-состояний-заявки-на-закупку-state-machine-diagram)
-    * [4.7.4 Диаграмма последовательности транзакционного согласования (Sequence Diagram)](#474-диаграмма-последовательности-транзакционного-согласования-sequence-diagram)
+  * [4.1–4.6 Контекст, слои, ERD, взаимодействие, математика бюджета и Docker](#4146-контекст-слои-erd-взаимодействие-математика-бюджета-и-docker)
+  * [4.7 Динамические поведенческие модели UML 2.5](#47-динамические-поведенческие-модели-uml-25)
+  * [4.8 Статическое моделирование архитектуры на языке UML 2.5](#48-статическое-моделирование-архитектуры-на-языке-uml-25)
+    * [4.8.1 Диаграмма классов (Class Diagram)](#481-диаграмма-классов-class-diagram)
+    * [4.8.2 Диаграмма компонентов (Component Diagram)](#482-диаграмма-компонентов-component-diagram)
+    * [4.8.3 Диаграмма развёртывания (Deployment Diagram)](#483-диаграмма-развёртывания-deployment-diagram)
 * [5. Сводка архитектурных решений (ADR)](#5-сводка-архитектурных-решений-adr)
 * [6. Матрица трассируемости требований](#6-матрица-трассируемости-требований)
 <!-- TOC -->
@@ -38,85 +33,56 @@
 
 | Версия | Дата | Причина изменений | Автор |
 | :--- | :--- | :--- | :--- |
-| 0.1 | 12.11.2026 | Формирование первичного каркаса SDD на основе SRS v0.1 | Странчевская Е. И. |
-| 1.0 | 19.11.2026 | Матрица системных требований 10–50, представления C4/ERD/Docker, ADR-0001..0004 | Странчевская Е. И. |
-| 1.1 | 30.11.2026 | Добавление раздела 4.7 «Динамические поведенческие модели UML 2.5» и ADR-0005 | Странчевская Е. И. |
+| 0.1 | 12.11.2026 | Первичный каркас SDD на основе SRS v0.1 | Странчевская Е. И. |
+| 1.0 | 19.11.2026 | Системные требования 10–50, представления C4/ERD/Docker, ADR-0001..0004 | Странчевская Е. И. |
+| 1.1 | 30.11.2026 | Раздел 4.7 «Динамические поведенческие модели UML 2.5» и ADR-0005 | Странчевская Е. И. |
+| 1.2 | 14.12.2026 | Раздел 4.8 «Статическое моделирование архитектуры UML 2.5», ADR-0006 и реализация ядра Java 21 | Странчевская Е. И. |
 
 ---
 
 ## 1. Введение
-
-Настоящий документ (SDD v1.1, стандарт IEEE 1016-2009) описывает архитектуру и динамическое поведение корпоративного веб-приложения **«BuySmart»** (Java 21 / Spring Boot 3, Spring Security, PostgreSQL 15+, OpenPDF + Apache POI, Docker Compose). Документ развивает версию 1.0 путём добавления полного комплекса поведенческих диаграмм UML 2.5.
-
----
+Документ SDD v1.2 (IEEE 1016-2009) завершает архитектурное и объектно-ориентированное проектирование корпоративного веб-приложения **«BuySmart»** (Java 21 / Spring Boot 3, Spring Security, PostgreSQL 15+, OpenPDF + Apache POI, Docker Compose), дополняя динамические модели ЛР5 статическими диаграммами классов, компонентов и развёртывания и ссылками на реализованное доменное ядро.
 
 ## 2. Обзор архитектурного дизайна
-
-Архитектурный дизайн удовлетворяет интересам четырёх категорий стейкхолдеров (Заказчик/Финансовый директор, Сотрудники и Руководители отделов, Финансисты/Бухгалтерия, Команда разработки и DevOps) за счёт сочетания модульного монолита, точных десятичных расчётов `DECIMAL(14,2)` (`BigDecimal`), ACID-транзакций с пессимистической блокировкой `SELECT ... FOR UPDATE`, конечного автомата `ApprovalStateMachine` и серверной генерации отчётов.
-
----
+Система построена как модульный слоистый монолит (`Presentation → Application → Domain Core → Infrastructure`) с изолированным сервисом `BudgetControlService`, конечным автоматом `ApprovalStateMachine`, точными расчётами `DECIMAL(14,2)` / `BigDecimal` и атомарными транзакциями PostgreSQL.
 
 ## 3. Системные требования и ранжирование приоритетов
-
-| Код | Приоритет | Категория | Сущность требования | Связь с SRS |
-| :--- | :---: | :--- | :--- | :---: |
-| **SYS-REQ-001** | 10 Essential | Security / RBAC | Spring Security, BCrypt, 4 роли, блокировка на 10 мин после 5 ошибок входа. | REQ-FUNC-001, REQ-SEC-001..004 |
-| **SYS-REQ-002** | 10 Essential | Requests | CRUD заявок в статусе `DRAFT`, отзыв из `PENDING_MANAGER`, валидация. | REQ-FUNC-002, REQ-FUNC-006 |
-| **SYS-REQ-003** | 20 Critical | Budget Engine | Изолированный `BudgetControlService`, `BigDecimal`, резервирование и списание в ACID-транзакции. | REQ-FUNC-003, REQ-REL-001..002 |
-| **SYS-REQ-004** | 20 Critical | State Machine | `ApprovalStateMachine`: `DRAFT → PENDING_MANAGER → PENDING_FINANCIER → APPROVED/REJECTED`. | REQ-FUNC-004, REQ-OBS-001 |
-| **SYS-REQ-005** | 30 High | Budgets | Управление годовыми бюджетами отделов, предупреждения, журнал `budget_audit_log`. | REQ-FUNC-005 |
-| **SYS-REQ-006** | 30 High | Reporting | Экспорт аналитических отчётов по бюджетам отделов в PDF (OpenPDF) и Excel (Apache POI). | Change Request R2 |
-| **SYS-NFR-001..004** | 10–30 | Quality | `DECIMAL(14,2)`, отклик ≤ 1,5 с / поиск ≤ 2 с (50 польз.), HTTPS, Docker Compose + Flyway. | REQ-PERF/REL/SEC/INST |
-
----
+Полный перечень `SYS-REQ-001`–`SYS-REQ-007` и `SYS-NFR-001`–`SYS-NFR-004` (шкала `10 Essential`–`50 Low`) сохраняется без изменений с версии 1.0 и трассируется к новым статическим моделям и Java-модулям.
 
 ## 4. Проектные архитектурные представления (Design Views)
 
-### 4.1 Контекстное и контейнерное представление (C4)
-См. диаграмму `images/fig_4_1_c4_context.png` (Сотрудник, Руководитель отдела, Финансист, Администратор → BuySmart Web UI → BuySmart Backend API → PostgreSQL 15).
+### 4.1–4.6 Контекст, слои, ERD, взаимодействие, математика бюджета и Docker
+- Контекстная схема C4: `images/fig_4_1_c4_context.png`
+- Слоистая структура монолита: `images/fig_4_2_layered_architecture.png`
+- Логическая ER-схема PostgreSQL 15 (8 таблиц, 3НФ): `images/fig_4_3_erd_schema.png`
+- Транзакционное согласование: `images/fig_4_4_sequence_approval.png`
+- Математическая модель: $S_{\text{заяв}} = \sum q_i \cdot p_i$, $B_{\text{дост}} = B_{\text{лим}} - \sum S_{\text{одобр}} - \sum S_{\text{резерв}}$, $K_{\text{осв}} = \frac{\sum S_{\text{одобр}} + \sum S_{\text{резерв}}}{B_{\text{лим}}} \cdot 100\,\%$.
+- Топология Docker Compose: `images/fig_4_5_docker_deployment.png`
 
-### 4.2 Логическое представление: Модульная слоистая архитектура
-См. диаграмму `images/fig_4_2_layered_architecture.png` (Presentation → Application → Domain Core [`BudgetControlService`, `ApprovalStateMachine`] → Infrastructure [`JDBC Repositories`, `Flyway`, `OpenPDF/POI`]).
-
-### 4.3 Информационное представление: Реляционная схема базы данных (ERD)
-См. диаграмму `images/fig_4_3_erd_schema.png` (3НФ, 8 таблиц PostgreSQL 15: `departments`, `users`, `department_budgets`, `categories`, `suppliers`, `purchase_requests`, `approval_history`, `budget_audit_log`).
-
-### 4.4 Представление взаимодействия: Транзакционный контроль бюджета
-См. диаграмму `images/fig_4_4_sequence_approval.png` (пессимистическая блокировка `SELECT FOR UPDATE`, резервирование, двухэтапное согласование и списание в единой транзакции).
-
-### 4.5 Алгоритмическое представление: Математическая модель контроля бюджетных лимитов
-- Сумма заявки: $S_{\text{заяв}} = \sum_{i=1}^{n} (q_i \cdot p_i)$ в `DECIMAL(14,2)`.
-- Доступный остаток бюджета отдела: $B_{\text{дост}} = B_{\text{лим}} - \sum S_{\text{одобр}} - \sum S_{\text{резерв}}$; допуск при $S_{\text{заяв}} \le B_{\text{дост}}$.
-- Процент освоения бюджета: $K_{\text{осв}} = \frac{\sum S_{\text{одобр}} + \sum S_{\text{резерв}}}{B_{\text{лим}}} \cdot 100\,\%$.
-
-### 4.6 Физическое представление и архитектура развёртывания (Docker Compose)
-См. диаграмму `images/fig_4_5_docker_deployment.png` (`buysmart-nginx`, `buysmart-backend`, `buysmart-db` + тома `buysmart_pgdata`, `buysmart_logs`).
+### 4.7 Динамические поведенческие модели UML 2.5
+- Модель вариантов использования: `images/fig_5_1_usecase.png`
+- Диаграмма активности (5 дорожек): `images/fig_5_2_activity.png`
+- Диаграмма состояний `PurchaseRequest`: `images/fig_5_3_state.png`
+- Диаграмма последовательности транзакции отправки заявки: `images/fig_5_4_sequence.png`
 
 ---
 
-### 4.7 Динамические поведенческие модели UML 2.5 (Dynamic Behavior Models)
+### 4.8 Статическое моделирование архитектуры на языке UML 2.5
 
-В версии 1.1 SDD дополнен полным комплексом динамических моделей UML 2.5 (см. также [GLOSSARY.md](../docs/GLOSSARY.md) и [SUPPLEMENTARY_SPECS.md](../docs/SUPPLEMENTARY_SPECS.md)).
+#### 4.8.1 Диаграмма классов (Class Diagram)
+Детализирует статическую структуру подсистемы закупок и контроля бюджета на Java 21 (абстрактный `BaseEntity`, агрегат `PurchaseRequest`, сущности `DepartmentBudget` и `ApprovalRecord`, объект-значение `Money`, перечисления `RequestStatus` и `UserRole`, доменные сервисы `BudgetControlService` и `ApprovalStateMachine`, контроллер, прикладной сервис и JDBC-репозитории).
 
-#### 4.7.1 Модель вариантов использования (Use Case Model)
-Определяет границы веб-приложения «BuySmart», четырёх актёров (`Сотрудник`, `Руководитель отдела --|> Сотрудник`, `Финансист`, `Администратор`), 10 прецедентов и отношения `<<include>>` / `<<extend>>`.
+![Диаграмма классов BuySmart](images/fig_6_1_class.png)
 
-![Модель вариантов использования BuySmart](../images/fig_5_1_usecase.png)
+#### 4.8.2 Диаграмма компонентов (Component Diagram)
+Фиксирует модульную структуру клиентского веб-интерфейса, серверной подсистемы `BuySmart Backend (Java 21 / Spring Boot 3)` и СУБД `PostgreSQL 15` с портами и предоставляемыми/требуемыми интерфейсами (`IRestProcurementApi`, `IProcurementAppService`, `IBudgetControl`, `IStateMachine`, `IPurchaseRepo`, `IBudgetRepo`, `IReportExporter`, `JDBC TCP :5432`).
 
-#### 4.7.2 Диаграмма активности процесса подачи и согласования заявки (Activity Diagram)
-Визуализирует сквозной алгоритм создания заявки, цикл корректировки при нехватке лимита бюджета, резервирование, согласование руководителем и финансистом, обработку отказов с обязательным комментарием и транзакционную фиксацию в PostgreSQL по 5 дорожкам (Swimlanes).
+![Диаграмма компонентов BuySmart](images/fig_6_2_component.png)
 
-![Диаграмма активности BuySmart](../images/fig_5_2_activity.png)
+#### 4.8.3 Диаграмма развёртывания (Deployment Diagram)
+Описывает физические узлы, среды исполнения и артефакты: рабочая станция пользователя (веб-браузер, `buysmart-web-ui.bundle`), сервер приложений Ubuntu Linux 22.04 LTS с Docker Engine 26.x (`Nginx Reverse Proxy`, `BuySmart Spring Boot API` на OpenJDK 21 JRE с `buysmart-api.jar`/`buysmart-domain.jar`/Flyway, `PostgreSQL 15.6` с `buysmart_db`) и том хранения `/var/lib/docker/volumes/buysmart_pgdata`.
 
-#### 4.7.3 Диаграмма состояний заявки на закупку (State Machine Diagram)
-Формализует жизненный цикл сущности `PurchaseRequest`: `Черновик` (`ВводДанных`, `ВалиднаКОтправке`) → `НаСогласованииРуководителя` (с возвратом `withdraw()` в `Черновик`) → `НаСогласованииФинансиста` → `Одобрена` / `Отклонена` / `Удалена`.
-
-![Диаграмма состояний PurchaseRequest](../images/fig_5_3_state.png)
-
-#### 4.7.4 Диаграмма последовательности транзакционного согласования (Sequence Diagram)
-Фиксирует хронологию вызовов между слоями (`:Employee` → `:RequestWebUI` → `:PurchaseRequestController` → `:ApprovalWorkflowService` → `:BudgetControlService` → `:PurchaseRequestRepository` → `:PostgreSQL 15`), включая ветку `alt` при превышении бюджета (`ROLLBACK` + `409 Conflict`) и успешную фиксацию (`COMMIT` + `200 OK`).
-
-![Диаграмма последовательности BuySmart](../images/fig_5_4_sequence.png)
+![Диаграмма развёртывания BuySmart](images/fig_6_3_deployment.png)
 
 ---
 
@@ -124,21 +90,22 @@
 
 | Номер ADR | Заголовок решения | Статус |
 | :--- | :--- | :---: |
-| [ADR-0001](../adr/adr-0001-architecture-style.md) | Модульный монолит и слоистая архитектура на Java 21 / Spring Boot 3 | Accepted |
-| [ADR-0002](../adr/adr-0002-budget-control-transactions.md) | Двухфазное резервирование бюджета, DECIMAL(14,2) и `SELECT FOR UPDATE` | Accepted |
-| [ADR-0003](../adr/adr-0003-approval-state-machine.md) | Конечный автомат маршрута согласования `ApprovalStateMachine` | Accepted |
-| [ADR-0004](../adr/adr-0004-reporting-export-engine.md) | Серверный движок отчётов OpenPDF + Apache POI | Accepted |
-| [ADR-0005](../adr/adr-0005-dynamic-behavior-modeling.md) | Динамическое моделирование поведения на языке UML 2.5 | Accepted |
+| ADR-0001 | Модульный монолит и слоистая архитектура на Java 21 / Spring Boot 3 | Accepted |
+| ADR-0002 | Двухфазное резервирование бюджета, DECIMAL(14,2) и `SELECT FOR UPDATE` | Accepted |
+| ADR-0003 | Конечный автомат маршрута согласования `ApprovalStateMachine` | Accepted |
+| ADR-0004 | Серверный движок отчётов OpenPDF + Apache POI | Accepted |
+| ADR-0005 | Динамическое моделирование поведения на языке UML 2.5 | Accepted |
+| [ADR-0006](adr/adr-0006-static-structure-modeling.md) | Статическое моделирование структуры системы на языке UML 2.5 | Accepted |
 
 ---
 
 ## 6. Матрица трассируемости требований
 
-| Требование SRS | Системное требование | Динамические модели UML 2.5 | ADR |
-| :--- | :--- | :--- | :---: |
-| `REQ-FUNC-001` | `SYS-REQ-001` | `fig_5_1_usecase` (`<<include>>` Авторизация, генерализация ролей) | ADR-0001, ADR-0005 |
-| `REQ-FUNC-002`, `006` | `SYS-REQ-002` | `fig_5_1_usecase`, `fig_5_3_state` (`Черновик`, `withdraw()`) | ADR-0003, ADR-0005 |
-| `REQ-FUNC-003`, `REQ-REL-001..002` | `SYS-REQ-003`, `SYS-NFR-001` | `fig_5_2_activity` (цикл лимита), `fig_5_4_sequence` (`FOR UPDATE`, `alt`) | ADR-0002, ADR-0005 |
-| `REQ-FUNC-004`, `REQ-OBS-001` | `SYS-REQ-004` | `fig_5_2_activity`, `fig_5_3_state`, `fig_5_4_sequence` | ADR-0003, ADR-0005 |
-| `REQ-FUNC-005` | `SYS-REQ-005` | `fig_5_1_usecase` (Финансист: управление бюджетами) | ADR-0002, ADR-0005 |
-| Change Request R2 | `SYS-REQ-006` | `fig_5_1_usecase` (`<<extend>>` Экспорт PDF/Excel) | ADR-0004, ADR-0005 |
+| Системное требование | Статические диаграммы UML 2.5 | Реализованные классы Java 21 и тесты |
+| :--- | :--- | :--- |
+| `SYS-REQ-001` (RBAC) | `fig_6_1_class` (`UserRole`), `fig_6_2_component` (`SpringSecurityFilter`) | `UserRole.java`, проверки ролей в `ApprovalStateMachine` |
+| `SYS-REQ-002` (Заявки) | `fig_6_1_class` (`PurchaseRequest`, `BaseEntity`) | `BaseEntity.java`, `PurchaseRequest.java`, `BuySmartDomainTestSuite` |
+| `SYS-REQ-003`, `SYS-NFR-001` | `fig_6_1_class` (`Money`, `DepartmentBudget`, `BudgetControlService`) | `Money.java`, `DepartmentBudget.java`, `BudgetControlService.java` (тесты 1–3) |
+| `SYS-REQ-004` (Согласование) | `fig_6_1_class` (`ApprovalStateMachine`, `ApprovalRecord`, `RequestStatus`) | `ApprovalStateMachine.java`, `ApprovalRecord.java`, `RequestStatus.java` (тесты 3–6) |
+| `SYS-REQ-006` (Отчёты) | `fig_6_2_component` (`IReportExporter`, `OpenPdfPoiExporter`) | Контракт и слой инфраструктуры (ADR-0004) |
+| `SYS-NFR-004` (Docker) | `fig_6_3_deployment` (Nginx, OpenJDK 21, PostgreSQL 15, Volume) | `pom.xml`, конфигурация Docker Compose |
