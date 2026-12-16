@@ -1,0 +1,48 @@
+@startuml fig_4_1_c4_context
+!theme plain
+skinparam dpi 180
+skinparam defaultFontName "Arial"
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam roundCorner 8
+skinparam nodesep 30
+skinparam ranksep 45
+skinparam packageStyle rectangle
+
+skinparam actor {
+    BackgroundColor #DBEAFE
+    BorderColor #1E3A8A
+}
+skinparam rectangle {
+    BackgroundColor #EFF6FF
+    BorderColor #1D4ED8
+}
+skinparam database {
+    BackgroundColor #FEF3C7
+    BorderColor #B45309
+}
+
+top to bottom direction
+
+package "Пользователи системы (Роли BuySmart)" #F8FAFC {
+    actor "Сотрудник\n(Подача заявок,\nпросмотр остатка)" as Emp
+    actor "Руководитель отдела\n(Согласование заявок\nсвоего отдела)" as Mgr
+    actor "Финансист\n(Лимиты бюджетов,\nфинальное одобрение,\nотчёты PDF/Excel)" as Fin
+    actor "Администратор\n(Пользователи, роли,\nсправочники)" as Adm
+}
+
+package "Контур программного комплекса «BuySmart»" #F1F5F9 {
+    rectangle "BuySmart Web UI\n[Браузерный интерфейс, HTML5 / CSS3 / JS]\nАдаптивный русскоязычный интерфейс\n(1024–1920 px), реестр заявок и виджет бюджета" as WebUI
+    rectangle "BuySmart Backend API\n[Java 21 / Spring Boot 3 / Spring Security]\nКонтроль лимитов бюджета (DECIMAL),\nконечный автомат согласования, экспорт OpenPDF / POI" as Backend
+    database "СУБД PostgreSQL 15\n[buysmart_db]\nЗаявки, бюджеты отделов,\nсправочники, история и аудит" as DB
+}
+
+Emp --> WebUI : HTTPS (TLS 1.3)
+Mgr --> WebUI : HTTPS (TLS 1.3)
+Fin --> WebUI : HTTPS (TLS 1.3)
+Adm --> WebUI : HTTPS (TLS 1.3)
+
+WebUI --> Backend : REST API / JSON (HTTPS + Session/JWT)
+Backend --> DB : Параметризованные SQL-запросы\n(JDBC / ACID-транзакции)
+
+@enduml

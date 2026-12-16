@@ -1,0 +1,54 @@
+@startuml fig_4_2_layered_architecture
+!theme plain
+skinparam dpi 180
+skinparam defaultFontName "Arial"
+skinparam defaultFontSize 11
+skinparam linetype ortho
+skinparam shadowing false
+skinparam roundCorner 6
+skinparam nodesep 25
+skinparam ranksep 40
+skinparam packageStyle rectangle
+
+skinparam rectangle {
+    BackgroundColor #F8F9FA
+    BorderColor #2B2D42
+}
+
+top to bottom direction
+
+package "1. Слой представления (Presentation Layer — Web API & Security)" #FEF2F2 {
+    rectangle "Spring Security Filter Chain\n(Аутентификация BCrypt, RBAC-проверка ролей,\nблокировка после 5 неудачных попыток входа)" as SecFilter
+    rectangle "REST-контроллеры Spring Web\n(AuthController, PurchaseRequestController,\nBudgetController, ReportExportController)" as Controllers
+}
+
+package "2. Слой прикладной логики (Application Layer — Use Cases)" #EFF6FF {
+    rectangle "Сервисы сценариев\n(PurchaseRequestService, ApprovalWorkflowService,\nDepartmentBudgetService, ReportExportService)" as AppServices
+    rectangle "DTO и серверная валидация\n(Spring Validation: положительные цена и кол-во,\nобязательные поля и комментарии)" as Validation
+}
+
+package "3. Слой предметной области (Domain Core — Изолированное ядро)" #F0FDF4 {
+    rectangle "Доменные сущности и объекты-значения\n(PurchaseRequest, DepartmentBudget, ApprovalRecord,\nMoney [BigDecimal], RequestStatus, UserRole)" as DomainEntities
+    rectangle "Изолированный сервис контроля бюджетов\n(BudgetControlService — REQ-REUSE-001)" as BudgetSvc
+    rectangle "Конечный автомат согласования\n(ApprovalStateMachine — REQ-FUNC-004)" as StateMachine
+}
+
+package "4. Слой инфраструктуры (Infrastructure Layer — Persistence & Export)" #FFFBEB {
+    rectangle "Репозитории доступа к данным (JDBC)\n(JdbcPurchaseRequestRepository,\nJdbcDepartmentBudgetRepository, AuditLogRepository)" as Repos
+    rectangle "Миграции схемы БД\n(Flyway SQL Migrations)" as Flyway
+    rectangle "Движок аналитических отчётов\n(OpenPdfReportGenerator,\nApachePoiExcelExporter)" as ReportEngine
+}
+
+SecFilter --> Controllers
+Controllers --> Validation
+Controllers --> AppServices
+AppServices --> DomainEntities
+AppServices --> BudgetSvc
+AppServices --> StateMachine
+DomainEntities -[hidden]-> Repos
+BudgetSvc -[hidden]-> Flyway
+StateMachine -[hidden]-> ReportEngine
+AppServices --> Repos
+AppServices --> ReportEngine
+
+@enduml

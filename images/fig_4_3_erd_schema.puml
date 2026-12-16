@@ -1,0 +1,122 @@
+@startuml fig_4_3_erd_schema
+!theme plain
+skinparam dpi 170
+skinparam defaultFontName "Arial"
+skinparam defaultFontSize 10
+skinparam linetype ortho
+skinparam shadowing false
+skinparam roundCorner 4
+skinparam nodesep 28
+skinparam ranksep 32
+
+skinparam entity {
+    BackgroundColor #F8FAFC
+    BorderColor #2B2D42
+    HeaderBackgroundColor #E2E8F0
+}
+
+top to bottom direction
+
+entity "departments" as dept {
+    * id : UUID <<PK>>
+    --
+    * code : VARCHAR(32) <<UK>>
+    * name : VARCHAR(150)
+    manager_id : UUID <<FK>>
+}
+
+entity "users" as usr {
+    * id : UUID <<PK>>
+    --
+    * email : VARCHAR(150) <<UK>>
+    * password_hash : VARCHAR(255)
+    * full_name : VARCHAR(150)
+    * role : VARCHAR(32)
+    * department_id : UUID <<FK>>
+    * failed_attempts : INT
+    locked_until : TIMESTAMP
+    * created_at : TIMESTAMP
+}
+
+entity "department_budgets" as bdg {
+    * id : UUID <<PK>>
+    --
+    * department_id : UUID <<FK>>
+    * fiscal_year : INT
+    * annual_limit : DECIMAL(14,2)
+    * reserved_amount : DECIMAL(14,2)
+    * spent_amount : DECIMAL(14,2)
+    * updated_at : TIMESTAMP
+}
+
+entity "categories" as cat {
+    * id : UUID <<PK>>
+    --
+    * name : VARCHAR(120) <<UK>>
+    description : TEXT
+}
+
+entity "suppliers" as sup {
+    * id : UUID <<PK>>
+    --
+    * name : VARCHAR(180)
+    * tax_id : VARCHAR(32) <<UK>>
+    contact_email : VARCHAR(150)
+    rating : DECIMAL(3,2)
+}
+
+entity "purchase_requests" as req {
+    * id : UUID <<PK>>
+    --
+    * request_number : VARCHAR(32) <<UK>>
+    * author_id : UUID <<FK>>
+    * department_id : UUID <<FK>>
+    * category_id : UUID <<FK>>
+    supplier_id : UUID <<FK>>
+    * item_name : VARCHAR(200)
+    * quantity : INT
+    * unit_price : DECIMAL(14,2)
+    * total_amount : DECIMAL(14,2)
+    * justification : TEXT
+    * status : VARCHAR(32)
+    * created_at : TIMESTAMP
+    * updated_at : TIMESTAMP
+}
+
+entity "approval_history" as hist {
+    * id : UUID <<PK>>
+    --
+    * request_id : UUID <<FK>>
+    * approver_id : UUID <<FK>>
+    * approver_role : VARCHAR(32)
+    * from_status : VARCHAR(32)
+    * to_status : VARCHAR(32)
+    * decision : VARCHAR(20)
+    comment : TEXT
+    * acted_at : TIMESTAMP
+}
+
+entity "budget_audit_log" as blog {
+    * id : UUID <<PK>>
+    --
+    * budget_id : UUID <<FK>>
+    * actor_id : UUID <<FK>>
+    * operation_type : VARCHAR(40)
+    * delta_amount : DECIMAL(14,2)
+    * old_limit : DECIMAL(14,2)
+    * new_limit : DECIMAL(14,2)
+    * created_at : TIMESTAMP
+}
+
+dept ||--o{ usr : "включает"
+dept ||--o{ bdg : "имеет лимит"
+dept ||--o{ req : "относится к"
+usr ||--o{ req : "создаёт"
+cat ||--o{ req : "классифицирует"
+sup |o--o{ req : "поставляет"
+req ||--o{ hist : "фиксирует этапы"
+usr ||--o{ hist : "принимает решение"
+bdg ||--o{ blog : "журналирует"
+usr ||--o{ blog : "изменяет"
+
+@enduml

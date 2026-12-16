@@ -1,0 +1,52 @@
+@startuml fig_4_5_docker_deployment
+!theme plain
+skinparam dpi 180
+skinparam defaultFontName "Arial"
+skinparam defaultFontSize 11
+skinparam linetype ortho
+skinparam shadowing false
+skinparam roundCorner 6
+skinparam nodesep 35
+skinparam ranksep 58
+skinparam packageStyle rectangle
+
+skinparam node {
+    BackgroundColor #F8F9FA
+    BorderColor #2B2D42
+}
+skinparam rectangle {
+    BackgroundColor #EFF6FF
+    BorderColor #1D4ED8
+}
+skinparam database {
+    BackgroundColor #FEF3C7
+    BorderColor #B45309
+}
+
+top to bottom direction
+
+actor "Пользователи компании\n(Браузеры Chrome / Edge / Firefox)" as Users
+
+node "Сервер компании (Linux / Windows Docker Host)" #F1F5F9 {
+    rectangle "Входной шлюз хоста\nПорты :80 (редирект HTTP -> HTTPS) / :443 (HTTPS)" as HostPorts #FFFFFF
+
+    package "Среда Docker Compose [сеть: buysmart-network (bridge)]" #F8FAFC {
+        rectangle "Контейнер: buysmart-nginx\nОбраз: nginx:alpine\nТерминация TLS 1.3 + статика Web UI" as Nginx
+        rectangle "Контейнер: buysmart-backend\nОбраз: eclipse-temurin:21-jre-alpine\nSpring Boot 3 API (порт :8080)\nOpenPDF + Apache POI + Flyway" as Backend
+        database "Контейнер: buysmart-db\nОбраз: postgres:15-alpine\nСУБД PostgreSQL (порт :5432)" as Postgres
+    }
+
+    package "Постоянные тома хранения (Docker Volumes)" #FFFBEB {
+        database "buysmart_pgdata\nФайлы БД и WAL-журналы" as VolPg
+        rectangle "buysmart_logs\nЖурналы аудита и ошибок" as VolLogs #FEF3C7
+    }
+}
+
+Users --> HostPorts : "  HTTPS (TLS 1.3)"
+HostPorts --> Nginx : "  :443"
+Nginx --> Backend : "  Reverse Proxy /api/* (:8080)"
+Backend --> Postgres : "  JDBC TCP/IP (:5432)"
+Postgres --> VolPg : "  Bind Mount"
+Backend --> VolLogs : "  Запись логов"
+
+@enduml

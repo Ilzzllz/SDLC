@@ -1,0 +1,70 @@
+@startuml fig_4_4_sequence_approval
+!theme plain
+hide footbox
+skinparam dpi 160
+skinparam defaultFontName "Arial"
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam maxMessageSize 190
+autonumber
+
+skinparam sequence {
+    ParticipantBackgroundColor #EDF2F4
+    ParticipantBorderColor #2B2D42
+    ActorBackgroundColor #DBEAFE
+    ActorBorderColor #1E3A8A
+    LifeLineBorderColor #2B2D42
+    ArrowColor #2B2D42
+}
+
+actor "Сотрудник" as Emp
+actor "Руководитель" as Mgr
+actor "Финансист" as Fin
+participant "BuySmart API\n(Spring Boot)" as API
+participant "BudgetControl\nService" as Budget
+participant "Approval\nStateMachine" as SM
+database "PostgreSQL 15\n(buysmart_db)" as DB
+
+Emp -> API : POST /api/requests/{id}/submit
+activate API
+API -> DB : BEGIN TRANSACTION
+activate DB
+API -> DB : SELECT ... FROM department_budgets\nWHERE department_id=? FOR UPDATE
+DB --> API : annual_limit, reserved, spent
+API -> Budget : checkAvailableLimit(budget, totalAmount)
+activate Budget
+Budget --> API : Достаточно средств (B_avail >= S_req)
+deactivate Budget
+API -> SM : transition(DRAFT -> PENDING_MANAGER)
+activate SM
+SM --> API : Новый статус PENDING_MANAGER
+deactivate SM
+API -> DB : UPDATE department_budgets\nSET reserved_amount = reserved_amount + S_req
+API -> DB : UPDATE purchase_requests SET status='PENDING_MANAGER'\n+ INSERT approval_history
+API -> DB : COMMIT
+deactivate DB
+API --> Emp : 200 OK (На согласовании у руководителя)
+deactivate API
+
+Mgr -> API : POST /api/requests/{id}/approve-manager
+activate API
+API -> SM : transition(PENDING_MANAGER -> PENDING_FINANCIER)
+SM --> API : Новый статус PENDING_FINANCIER
+API -> DB : UPDATE purchase_requests + INSERT approval_history
+API --> Mgr : 200 OK (Передана финансисту)
+deactivate API
+
+Fin -> API : POST /api/requests/{id}/approve-financier
+activate API
+API -> DB : BEGIN TRANSACTION
+activate DB
+API -> SM : transition(PENDING_FINANCIER -> APPROVED)
+SM --> API : Финальный статус APPROVED
+API -> DB : UPDATE department_budgets\nSET reserved = reserved - S_req, spent = spent + S_req
+API -> DB : UPDATE purchase_requests SET status='APPROVED'\n+ INSERT approval_history & budget_audit_log
+API -> DB : COMMIT
+deactivate DB
+API --> Fin : 200 OK (Заявка одобрена, бюджет списан)
+deactivate API
+
+@enduml
