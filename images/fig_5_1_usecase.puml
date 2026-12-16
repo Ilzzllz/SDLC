@@ -1,0 +1,67 @@
+@startuml fig_5_1_usecase
+skinparam dpi 180
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam shadowing false
+skinparam packageStyle rectangle
+
+skinparam usecase {
+    BackgroundColor #F8F9FA
+    BorderColor #2B2D42
+    ArrowColor #2B2D42
+    FontSize 11
+}
+skinparam actor {
+    BackgroundColor #EDF2F4
+    BorderColor #2B2D42
+    FontSize 11
+}
+
+left to right direction
+
+actor "Сотрудник\n(Employee)" as Emp
+actor "Руководитель отдела\n(Department Manager)" as Mgr
+actor "Финансист\n(Financier)" as Fin
+actor "Администратор\n(Administrator)" as Adm
+
+rectangle "Веб-приложение «BuySmart»" {
+    usecase "Авторизоваться в системе\n(Spring Security)" as UC_Auth
+    usecase "Создать и редактировать\nзаявку (Черновик)" as UC_Create
+    usecase "Отправить заявку\nна согласование" as UC_Submit
+    usecase "Проверить лимит\nбюджета отдела" as UC_CheckBudget
+    usecase "Отозвать заявку\nдо этапа финансиста" as UC_Withdraw
+    usecase "Согласовать или отклонить\nзаявку отдела" as UC_MgrApprove
+    usecase "Выполнить финальное\nсогласование и списание" as UC_FinApprove
+    usecase "Управлять годовыми\nбюджетами отделов" as UC_ManageBudget
+    usecase "Экспортировать отчёт\nпо бюджетам (PDF/Excel)" as UC_Export
+    usecase "Управлять пользователями,\nролями и справочниками" as UC_Admin
+}
+
+Mgr --|> Emp
+
+Emp --> UC_Auth
+Emp --> UC_Create
+Emp --> UC_Submit
+Emp --> UC_Withdraw
+
+Mgr --> UC_MgrApprove
+
+Fin --> UC_Auth
+Fin --> UC_FinApprove
+Fin --> UC_ManageBudget
+Fin --> UC_Export
+
+Adm --> UC_Auth
+Adm --> UC_Admin
+
+UC_Create ..> UC_Auth : <<include>>
+UC_Submit ..> UC_CheckBudget : <<include>>
+UC_MgrApprove ..> UC_Auth : <<include>>
+UC_FinApprove ..> UC_CheckBudget : <<include>>
+UC_ManageBudget ..> UC_Auth : <<include>>
+UC_Admin ..> UC_Auth : <<include>>
+
+UC_Withdraw ..> UC_Submit : <<extend>>\n[статус На согласовании\nу руководителя]
+UC_Export ..> UC_ManageBudget : <<extend>>\n[выбор периода\nи формата]
+
+@enduml

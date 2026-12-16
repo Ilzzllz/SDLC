@@ -1,0 +1,84 @@
+@startuml fig_5_2_activity
+skinparam dpi 150
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam wrapWidth 200
+
+skinparam activity {
+    BackgroundColor #F8F9FA
+    BorderColor #2B2D42
+    ArrowColor #2B2D42
+    StartColor #2B2D42
+    EndColor #2B2D42
+    DiamondBackgroundColor #E9ECEF
+    DiamondBorderColor #2B2D42
+}
+skinparam swimlane {
+    BorderColor #2B2D42
+    TitleFontColor #2B2D42
+    TitleFontSize 12
+    BackgroundColor #FFFFFF
+}
+
+|#F4F6F9|Сотрудник|
+|#FFFFFF|Сервер BuySmart (Spring Boot)|
+|#F4F6F9|Руководитель отдела|
+|#FFFFFF|Финансист|
+|#F4F6F9|СУБД PostgreSQL|
+
+|Сотрудник|
+start
+:Нажатие «+ Создать заявку»\nи ввод товара, кол-ва,\nцены и обоснования;
+
+|Сервер BuySmart (Spring Boot)|
+:Валидация полей (q > 0, p > 0)\nи расчёт суммы S = q * p (BigDecimal);
+:Сохранение заявки в статусе «Черновик»;
+
+repeat
+    |Сотрудник|
+    :Нажатие «Отправить на согласование»;
+
+    |Сервер BuySmart (Spring Boot)|
+    :Запрос остатка бюджета отдела\nB_avail = B_limit - spent - reserved;
+    if (S <= B_avail?) then (Да)
+        break
+    else (Нет — превышение лимита)
+        :Блокировка отправки и вывод:\n«Недостаточно средств. Остаток: X BYN»;
+        |Сотрудник|
+        :Корректировка количества\nили цены в черновике;
+    endif
+repeat while (Сумма превышает бюджет)
+
+|СУБД PostgreSQL|
+:BEGIN TRANSACTION;\nSELECT ... FOR UPDATE (бюджет отдела);\nУвеличение reserved_amount += S;\nСтатус -> «На согласовании у руководителя»;\nCOMMIT;
+
+|Руководитель отдела|
+:Просмотр заявки отдела\nи принятие решения;
+if (Одобрить заявку?) then (Да)
+    |Сервер BuySmart (Spring Boot)|
+    :Переход ApprovalStateMachine:\nPENDING_MANAGER -> PENDING_FINANCIER;
+    :Запись в approval_history;
+
+    |Финансист|
+    :Финальная проверка бюджета\nи принятие решения;
+    if (Финальное одобрение?) then (Да)
+        |СУБД PostgreSQL|
+        :BEGIN TRANSACTION;\nПеревод S из reserved в spent_amount;\nСтатус -> «Одобрена»;\nЗапись в approval_history и budget_audit_log;\nCOMMIT;
+    else (Отклонить)
+        |Финансист|
+        :Ввод обязательного комментария отказа;
+        |СУБД PostgreSQL|
+        :BEGIN TRANSACTION;\nСнятие резерва (reserved_amount -= S);\nСтатус -> «Отклонена» + комментарий;\nCOMMIT;
+    endif
+else (Отклонить)
+    |Руководитель отдела|
+    :Ввод обязательного комментария отказа;
+    |СУБД PostgreSQL|
+    :BEGIN TRANSACTION;\nСнятие резерва (reserved_amount -= S);\nСтатус -> «Отклонена» + комментарий;\nCOMMIT;
+endif
+
+|Сотрудник|
+:Просмотр итогового статуса\nи комментария в ленте истории;
+stop
+@enduml

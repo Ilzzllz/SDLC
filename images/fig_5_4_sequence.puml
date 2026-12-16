@@ -1,0 +1,98 @@
+@startuml fig_5_4_sequence
+hide footbox
+skinparam dpi 150
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam maxMessageSize 190
+autonumber
+
+skinparam sequence {
+    ParticipantBackgroundColor #EDF2F4
+    ParticipantBorderColor #2B2D42
+    ActorBackgroundColor #EDF2F4
+    ActorBorderColor #2B2D42
+    LifeLineBorderColor #2B2D42
+    LifeLineBackgroundColor #F8F9FA
+    ArrowColor #2B2D42
+}
+
+actor ":Employee" as Emp
+participant ":RequestWebUI\n(Browser)" as View
+participant ":PurchaseRequest\nController" as Ctrl
+participant ":ApprovalWorkflow\nService" as Workflow
+participant ":BudgetControl\nService" as Budget
+participant ":PurchaseRequest\nRepository" as Repo
+database ":PostgreSQL 15\n(buysmart_db)" as DB
+
+Emp -> View : Нажатие «Отправить на согласование»
+activate View
+
+View -> Ctrl : POST /api/v1/requests/{id}/submit\n(HTTPS, Session/JWT Spring Security)
+activate Ctrl
+
+Ctrl -> Ctrl : Проверка роли (EMPLOYEE / MANAGER)\nи прав авторства заявки
+
+Ctrl -> Workflow : submitForApproval(requestId, actorId)
+activate Workflow
+
+Workflow -> Repo : beginTransactionAndLockBudget(deptId, year)
+activate Repo
+Repo -> DB : BEGIN TRANSACTION
+activate DB
+Repo -> DB : SELECT annual_limit, reserved_amount, spent_amount\nFROM department_budgets FOR UPDATE
+DB --> Repo : DepartmentBudget (DECIMAL)
+Repo --> Workflow : budget
+deactivate Repo
+
+Workflow -> Budget : validateLimit(budget, request.totalAmount)
+activate Budget
+
+alt Превышен остаток бюджета (S_req > B_avail)
+    Budget --> Workflow : BudgetLimitExceededException(B_avail)
+    deactivate Budget
+    Workflow -> Repo : rollbackTransaction()
+    activate Repo
+    Repo -> DB : ROLLBACK
+    deactivate DB
+    deactivate Repo
+    Workflow --> Ctrl : BudgetLimitExceededException
+    Ctrl --> View : 409 Conflict\n(«Недостаточно средств в бюджете отдела. Остаток: X BYN»)
+    View --> Emp : Блокировка кнопки и вывод ошибки
+else Средств достаточно (S_req <= B_avail)
+    Workflow -> Budget : reserve(budget, request.totalAmount)
+    activate Budget
+    Budget --> Workflow : updatedBudget (reserved += S_req)
+    deactivate Budget
+
+    Workflow -> Workflow : stateMachine.transition(\nDRAFT -> PENDING_MANAGER)
+
+    Workflow -> Repo : saveSubmittedRequest(request, updatedBudget, record)
+    activate Repo
+    Repo -> DB : UPDATE department_budgets SET reserved_amount = ?
+    Repo -> DB : UPDATE purchase_requests SET status = 'PENDING_MANAGER'
+    Repo -> DB : INSERT INTO approval_history (...)
+    Repo -> DB : COMMIT
+    DB --> Repo : Transaction Committed
+    deactivate DB
+    Repo --> Workflow : PurchaseRequestDto
+    deactivate Repo
+
+    Workflow --> Ctrl : PurchaseRequestDto
+    deactivate Workflow
+    Ctrl --> View : 200 OK (PurchaseRequestDto)
+    deactivate Ctrl
+
+    View -> View : Обновление таблицы заявок\nи виджета остатка бюджета
+    View --> Emp : Статус «На согласовании у руководителя»
+    deactivate View
+end
+
+destroy Emp
+destroy View
+destroy Ctrl
+destroy Workflow
+destroy Budget
+destroy Repo
+destroy DB
+@enduml
