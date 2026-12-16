@@ -1,0 +1,99 @@
+@startuml fig_6_2_component
+!theme plain
+skinparam dpi 180
+skinparam defaultFontName "Arial"
+skinparam defaultFontSize 11
+skinparam linetype ortho
+skinparam shadowing false
+skinparam roundCorner 4
+skinparam nodesep 35
+skinparam ranksep 45
+skinparam packageStyle rectangle
+
+skinparam component {
+    BackgroundColor #F8F9FA
+    BorderColor #2B2D42
+    ArrowColor #2B2D42
+}
+skinparam interface {
+    BackgroundColor #EDF2F4
+    BorderColor #2B2D42
+}
+
+top to bottom direction
+
+package "Клиентская подсистема (Web UI в браузере)" #F0FDF4 {
+    component "RequestRegistryTable" <<component>> as UI_Table
+    component "RequestFormModal" <<component>> as UI_Form
+    component "BudgetLimitWidget" <<component>> as UI_Widget
+    component "ApiHttpClient" <<component>> as UI_Client
+
+    UI_Table ..> UI_Client : <<use>>
+    UI_Form ..> UI_Widget : <<use>>
+    UI_Form ..> UI_Client : <<use>>
+}
+
+() "IRestProcurementApi\n(HTTPS / JSON :443)" as I_RestApi
+UI_Client ..> I_RestApi : consumes
+
+component "<<subsystem>>\nBuySmart Backend (Java 21 / Spring Boot 3)" as SYS_Backend #F8FAFC {
+
+    package "Presentation Layer" #FEF2F2 {
+        portin "HTTPS :443" as P_Http
+        component "SpringSecurityFilter" <<component>> as BE_Sec
+        component "PurchaseRequestController" <<component>> as BE_Ctrl
+        P_Http --> BE_Sec
+        BE_Sec --> BE_Ctrl
+    }
+
+    package "Application Core" #EFF6FF {
+        interface "IProcurementAppService" as I_AppSvc
+        component "ApprovalWorkflowService" <<component>> as BE_App
+        component "ValidationPipeline" <<component>> as BE_Val
+        I_AppSvc -down- BE_App
+        BE_App ..> BE_Val : <<use>>
+    }
+
+    package "Domain Core" #F1F5F9 {
+        interface "IBudgetControl" as I_Budget
+        interface "IStateMachine" as I_SM
+        component "PurchaseRequestAggregate" <<component>> as BE_Agg
+        component "BudgetControlService" <<component>> as BE_Budget
+        component "ApprovalStateMachine" <<component>> as BE_SM
+        I_Budget -down- BE_Budget
+        I_SM -down- BE_SM
+        BE_SM ..> I_Budget : <<use>>
+        BE_App ..> BE_Agg : <<use>>
+        BE_App ..> I_SM : <<use>>
+        BE_App ..> I_Budget : <<use>>
+    }
+
+    package "Infrastructure Layer" #FFFFFF {
+        interface "IPurchaseRepo" as I_ReqRepo
+        interface "IBudgetRepo" as I_BdgRepo
+        interface "IReportExporter" as I_Report
+        component "PostgresJdbcAdapter" <<component>> as BE_Pg
+        component "OpenPdfPoiExporter" <<component>> as BE_Exp
+
+        I_ReqRepo -down- BE_Pg
+        I_BdgRepo -down- BE_Pg
+        I_Report -down- BE_Exp
+    }
+
+    BE_Ctrl ..> I_AppSvc : calls
+    BE_Ctrl ..> I_Report : exports
+    BE_App ..> I_ReqRepo : persists
+    BE_App ..> I_BdgRepo : locks & updates
+}
+
+I_RestApi -down- P_Http
+
+package "Хранилища данных" #FFFBEB {
+    () "JDBC TCP :5432" as I_PgTcp
+    database "PostgreSQL 15\n(buysmart_db)" as EXT_DB
+    I_PgTcp -down- EXT_DB
+}
+
+BE_Pg ..> I_PgTcp : SQL Queries (ACID)
+
+@enduml

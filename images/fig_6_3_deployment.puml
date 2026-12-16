@@ -1,0 +1,66 @@
+@startuml fig_6_3_deployment
+!theme plain
+skinparam dpi 180
+skinparam defaultFontName "Arial"
+skinparam defaultFontSize 11
+skinparam linetype ortho
+skinparam shadowing false
+skinparam roundCorner 4
+skinparam nodesep 35
+skinparam ranksep 45
+skinparam packageStyle rectangle
+
+skinparam node {
+    BackgroundColor #F8F9FA
+    BorderColor #2B2D42
+    ArrowColor #2B2D42
+}
+skinparam artifact {
+    BackgroundColor #FFFFFF
+    BorderColor #334155
+}
+
+top to bottom direction
+
+node "Клиентское устройство\n<<device>> (Рабочая станция ПК)" as NODE_Client #F0FDF4 {
+    node "Веб-браузер\n<<execution environment>>\n(Chrome / Edge / Firefox)" as NODE_Browser {
+        artifact "buysmart-web-ui.bundle\n<<artifact>>\n(index.html, app.js, styles.css)" as ART_Ui
+    }
+}
+
+node "Сервер приложений (Docker Host)\n<<device>> Ubuntu Linux 22.04 LTS x64 (4 vCPU, 8 GB RAM)" as NODE_Server #F1F5F9 {
+
+    node "Docker Engine 26.x\n<<execution environment>>" as NODE_Docker {
+
+        node "Nginx Reverse Proxy\n<<container>>" as CONT_Nginx #EFF6FF {
+            artifact "nginx.conf\n<<file>>" as ART_NginxConf
+            artifact "static/ (Web UI Assets)\n<<folder>>" as ART_Static
+        }
+
+        node "BuySmart Spring Boot API\n<<container>>" as CONT_Api #EFF6FF {
+            node "OpenJDK 21 JRE (Embedded Tomcat)\n<<execution environment>>" as NODE_Jvm {
+                artifact "buysmart-api.jar\n<<artifact>>" as ART_ApiJar
+                artifact "buysmart-domain.jar\n<<library>>" as ART_DomJar
+                artifact "db/migration/*.sql (Flyway)\n<<folder>>" as ART_Flyway
+                file "application-prod.yml" as ART_Cfg
+            }
+        }
+
+        node "PostgreSQL 15.6\n<<container>>" as CONT_Db #EFF6FF {
+            node "СУБД PostgreSQL\n<<execution environment>>" as NODE_Pg {
+                artifact "buysmart_db\n<<database schema>>" as ART_DbSchema
+            }
+        }
+    }
+
+    node "Хостовое хранилище (Volume)\n<<storage device>> /var/lib/docker/volumes/buysmart_pgdata" as VOL_Pg #FEF3C7 {
+        artifact "pg_wal & base/\n<<artifact>>" as ART_Wal
+    }
+}
+
+NODE_Browser ..> CONT_Nginx : "<<HTTPS / TLS 1.3>>\nПорты 80 -> 443"
+CONT_Nginx ..> CONT_Api : "<<HTTP/1.1>> :8080\n[buysmart-net]"
+CONT_Api ..> CONT_Db : "<<TCP/IP JDBC>> :5432\n[buysmart-net]"
+CONT_Db ..> VOL_Pg : "<<Bind Mount>> ext4"
+
+@enduml

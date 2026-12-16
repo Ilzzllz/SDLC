@@ -1,0 +1,254 @@
+@startuml fig_6_1_class
+!theme plain
+skinparam dpi 150
+skinparam defaultFontName "Arial"
+skinparam defaultFontSize 11
+skinparam classFontSize 12
+skinparam classAttributeFontSize 10
+skinparam classStereotypeFontSize 10
+skinparam linetype ortho
+skinparam shadowing false
+skinparam roundCorner 4
+skinparam nodesep 22
+skinparam ranksep 30
+skinparam packageStyle rectangle
+
+skinparam class {
+    BackgroundColor #F8F9FA
+    BorderColor #2B2D42
+    ArrowColor #2B2D42
+}
+skinparam package {
+    BackgroundColor #FFFFFF
+    BorderColor #64748B
+    FontStyle bold
+}
+
+top to bottom direction
+
+package "Presentation & Application Layer" #F8FAFC {
+    class PurchaseRequestController <<controller>> {
+        - appService: PurchaseRequestApplicationService
+        + <<create>> PurchaseRequestController(svc: PurchaseRequestApplicationService)
+        + createDraft(cmd: CreateRequestCommand): ResponseEntity<PurchaseRequestDto>
+        + submit(id: UUID): ResponseEntity<PurchaseRequestDto>
+        + approve(id: UUID, comment: String): ResponseEntity<PurchaseRequestDto>
+        + reject(id: UUID, comment: String): ResponseEntity<PurchaseRequestDto>
+    }
+
+    class CreateRequestCommand {
+        + authorId: UUID
+        + departmentId: UUID
+        + itemName: String
+        + quantity: int
+        + unitPriceByn: BigDecimal
+        + justification: String
+    }
+
+    class PurchaseRequestDto {
+        + id: UUID
+        + requestNumber: String
+        + itemName: String
+        + quantity: int
+        + totalAmountByn: BigDecimal
+        + status: String
+        + lastComment: String
+    }
+
+    class PurchaseRequestApplicationService {
+        - requestRepo: IPurchaseRequestRepository
+        - budgetRepo: IDepartmentBudgetRepository
+        - budgetControl: IBudgetControlService
+        - stateMachine: IApprovalStateMachine
+        + <<create>> PurchaseRequestApplicationService(...)
+        + createDraft(cmd: CreateRequestCommand): PurchaseRequestDto
+        + submitForApproval(id: UUID, actorId: UUID): PurchaseRequestDto
+        + approveRequest(id: UUID, actorId: UUID, role: UserRole): PurchaseRequestDto
+        + rejectRequest(id: UUID, actorId: UUID, role: UserRole, comment: String): PurchaseRequestDto
+    }
+
+    interface IPurchaseRequestRepository <<interface>> {
+        + findById(id: UUID): Optional<PurchaseRequest>
+        + save(request: PurchaseRequest): PurchaseRequest
+    }
+
+    interface IDepartmentBudgetRepository <<interface>> {
+        + lockForUpdate(deptId: UUID, year: int): DepartmentBudget
+        + save(budget: DepartmentBudget): DepartmentBudget
+    }
+}
+
+package "Domain Layer (Ядро предметной области)" #F1F5F9 {
+    abstract class BaseEntity <<abstract>> {
+        # id: UUID
+        # createdAt: LocalDateTime
+        # updatedAt: LocalDateTime
+        # <<create>> BaseEntity()
+        + getId(): UUID
+        # touch(): void
+    }
+
+    class PurchaseRequest <<aggregate root>> {
+        - history: List<ApprovalRecord>
+        + authorId: UUID {readOnly}
+        + departmentId: UUID {readOnly}
+        + itemName: String
+        + quantity: int
+        + unitPrice: Money
+        + /totalAmount: Money
+        + justification: String
+        + status: RequestStatus
+        + <<create>> PurchaseRequest(authorId, deptId, itemName, qty, price, reason)
+        + updateDraft(itemName: String, qty: int, price: Money, reason: String): void
+        + addApprovalRecord(record: ApprovalRecord): void
+        + setStatusInternal(newStatus: RequestStatus): void
+        + getTotalAmount(): Money
+    }
+
+    class DepartmentBudget <<entity>> {
+        + departmentId: UUID {readOnly}
+        + fiscalYear: int
+        + annualLimit: Money
+        + reservedAmount: Money
+        + spentAmount: Money
+        + /availableBalance: Money
+        + <<create>> DepartmentBudget(deptId: UUID, year: int, limit: Money)
+        + canAllocate(amount: Money): boolean
+        + reserve(amount: Money): void
+        + releaseReserve(amount: Money): void
+        + commitReservedExpense(amount: Money): void
+        + updateAnnualLimit(newLimit: Money): boolean
+    }
+
+    class ApprovalRecord <<entity>> {
+        + requestId: UUID
+        + approverId: UUID
+        + approverRole: UserRole
+        + fromStatus: RequestStatus
+        + toStatus: RequestStatus
+        + comment: String
+        + actedAt: LocalDateTime
+        + <<create>> ApprovalRecord(reqId, actorId, role, from, to, comment)
+    }
+
+    class Money <<value object>> {
+        + amount: BigDecimal {readOnly}
+        + currency: String = "BYN" {readOnly}
+        + <<create>> Money(amount: BigDecimal, currency: String)
+        + {static} zero(): Money
+        + {static} ofByn(val: BigDecimal): Money
+        + add(other: Money): Money
+        + subtract(other: Money): Money
+        + multiply(qty: int): Money
+        + exceeds(other: Money): boolean
+    }
+
+    enum RequestStatus <<enumeration>> {
+        DRAFT
+        PENDING_MANAGER
+        PENDING_FINANCIER
+        APPROVED
+        REJECTED
+        DELETED
+    }
+
+    enum UserRole <<enumeration>> {
+        EMPLOYEE
+        DEPARTMENT_MANAGER
+        FINANCIER
+        ADMIN
+    }
+
+    interface IBudgetControlService <<interface>> {
+        + ensureWithinLimit(budget: DepartmentBudget, req: PurchaseRequest): void
+        + reserveForRequest(budget: DepartmentBudget, req: PurchaseRequest): void
+        + releaseForRequest(budget: DepartmentBudget, req: PurchaseRequest): void
+        + commitForRequest(budget: DepartmentBudget, req: PurchaseRequest): void
+    }
+
+    class BudgetControlService <<domain service>> {
+        + ensureWithinLimit(budget: DepartmentBudget, req: PurchaseRequest): void
+        + reserveForRequest(budget: DepartmentBudget, req: PurchaseRequest): void
+        + releaseForRequest(budget: DepartmentBudget, req: PurchaseRequest): void
+        + commitForRequest(budget: DepartmentBudget, req: PurchaseRequest): void
+        + calculateUtilizationPercent(budget: DepartmentBudget): BigDecimal
+    }
+
+    interface IApprovalStateMachine <<interface>> {
+        + submit(req: PurchaseRequest, budget: DepartmentBudget, actorId: UUID): ApprovalRecord
+        + withdraw(req: PurchaseRequest, budget: DepartmentBudget, actorId: UUID): ApprovalRecord
+        + approveByManager(req: PurchaseRequest, mgrId: UUID): ApprovalRecord
+        + approveByFinancier(req: PurchaseRequest, budget: DepartmentBudget, finId: UUID): ApprovalRecord
+        + reject(req: PurchaseRequest, budget: DepartmentBudget, actorId: UUID, role: UserRole, comment: String): ApprovalRecord
+    }
+
+    class ApprovalStateMachine <<domain service>> {
+        - budgetControl: IBudgetControlService
+        + <<create>> ApprovalStateMachine(budgetControl: IBudgetControlService)
+        + submit(...): ApprovalRecord
+        + withdraw(...): ApprovalRecord
+        + approveByManager(...): ApprovalRecord
+        + approveByFinancier(...): ApprovalRecord
+        + reject(...): ApprovalRecord
+    }
+}
+
+package "Infrastructure Layer" #F8FAFC {
+    class JdbcPurchaseRequestRepository {
+        - dataSource: PostgresConnectionManager
+        + <<create>> JdbcPurchaseRequestRepository(ds: PostgresConnectionManager)
+        + findById(id: UUID): Optional<PurchaseRequest>
+        + save(request: PurchaseRequest): PurchaseRequest
+    }
+
+    class JdbcDepartmentBudgetRepository {
+        - dataSource: PostgresConnectionManager
+        + <<create>> JdbcDepartmentBudgetRepository(ds: PostgresConnectionManager)
+        + lockForUpdate(deptId: UUID, year: int): DepartmentBudget
+        + save(budget: DepartmentBudget): DepartmentBudget
+    }
+
+    class PostgresConnectionManager {
+        + getConnection(): Connection
+        + beginTransaction(): void
+        + commit(): void
+        + rollback(): void
+    }
+}
+
+PurchaseRequestController --> PurchaseRequestApplicationService
+PurchaseRequestController ..> CreateRequestCommand : <<use>>
+PurchaseRequestController ..> PurchaseRequestDto : <<use>>
+PurchaseRequestApplicationService ..> PurchaseRequest : <<create>>
+PurchaseRequestApplicationService ..> IPurchaseRequestRepository : <<use>>
+PurchaseRequestApplicationService ..> IDepartmentBudgetRepository : <<use>>
+PurchaseRequestApplicationService ..> IBudgetControlService : <<use>>
+PurchaseRequestApplicationService ..> IApprovalStateMachine : <<use>>
+PurchaseRequestApplicationService ..> PurchaseRequestDto : <<create>>
+
+BaseEntity <|-- PurchaseRequest
+BaseEntity <|-- DepartmentBudget
+BaseEntity <|-- ApprovalRecord
+
+PurchaseRequest "1" *-- "0..*" ApprovalRecord : history
+PurchaseRequest "1" *-- "1" Money : unitPrice
+DepartmentBudget "1" *-- "3" Money : limits
+PurchaseRequest --> RequestStatus
+ApprovalRecord --> UserRole
+ApprovalRecord --> RequestStatus
+
+IBudgetControlService <|.. BudgetControlService
+IApprovalStateMachine <|.. ApprovalStateMachine
+ApprovalStateMachine o-- IBudgetControlService
+BudgetControlService ..> DepartmentBudget : <<use>>
+BudgetControlService ..> PurchaseRequest : <<use>>
+
+IPurchaseRequestRepository <|.. JdbcPurchaseRequestRepository
+IDepartmentBudgetRepository <|.. JdbcDepartmentBudgetRepository
+JdbcPurchaseRequestRepository --> PostgresConnectionManager
+JdbcDepartmentBudgetRepository --> PostgresConnectionManager
+
+BudgetControlService -[hidden]-> JdbcPurchaseRequestRepository
+ApprovalStateMachine -[hidden]-> JdbcDepartmentBudgetRepository
+
+@enduml
